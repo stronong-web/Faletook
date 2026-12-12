@@ -1,0 +1,33 @@
+{
+  "name": "Awlelo - COPRASAU",
+  "short_name": "Awlelo",
+  "description": "Awlelo - Marché, Achat Groupé, Parrainage, Prospérité, Messagerie Faletalk.",
+  "id": "/",
+  "start_url": "/index.php",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#122072",
+  "theme_color": "#122072",
+  "lang": "fr",
+  "icons": [
+    {
+      "src": "/logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/logo.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
