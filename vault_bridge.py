@@ -2,7 +2,7 @@ import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
-from excel_db_vault import (creer_table, lire_et_verifier_table, inserer_enregistrement, _mettre_a_jour_ligne_par_id)
+from creer_table import excel_db_vault
 
 BASE_DIR = Path(__file__).resolve().parent
 if str(BASE_DIR) not in sys.path:
