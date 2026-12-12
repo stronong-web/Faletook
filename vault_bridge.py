@@ -2,6 +2,7 @@ import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from excel_db_vault import (creer_table, lire_et_verifier_table, inserer_enregistrement, _mettre_a_jour_ligne_par_id)
 
 BASE_DIR = Path(__file__).resolve().parent
 if str(BASE_DIR) not in sys.path:
@@ -416,6 +417,141 @@ def executer_commande(payload: dict) -> dict:
         return {"ok": True, "unread": unread}
 
     return {"ok": False, "error": f"Action inconnue : {action}"}
+
+    # À ajouter dans executer_commande(payload) de vault_bridge.py :
+
+    if action == "get_videos_feed":
+        page = max(1, int(payload.get("page", 1)))
+        limit = int(payload.get("limit", 10))
+        user_id = int(payload.get("user_id", 0))
+
+        # S'assure que les tables vidéo existent
+        creer_table(db_name, "videos", ["createur_id", "titre", "description", "video_url", "is_boosted", "partages", "date_creation"], actor)
+        creer_table(db_name, "video_likes", ["video_id", "user_id", "date_like"], actor)
+        creer_table(db_name, "video_follows", ["createur_id", "follower_id", "date_follow"], actor)
+        creer_table(db_name, "video_commentaires", ["video_id", "user_id", "texte", "date_creation"], actor)
+
+        users_map = {
+            int(u.get("id") or 0): str(u.get("nom") or "Createur")
+            for u in lire_et_verifier_table(db_name, "utilisateurs")
+        }
+        videos = list(reversed(lire_et_verifier_table(db_name, "videos")))
+        likes = lire_et_verifier_table(db_name, "video_likes")
+        follows = lire_et_verifier_table(db_name, "video_follows")
+        comms = lire_et_verifier_table(db_name, "video_commentaires")
+
+        # Tri : vidéos boostées en priorité
+        videos.sort(key=lambda v: int(v.get("is_boosted") or 0), reverse=True)
+
+        start = (page - 1) * limit
+        slice_v = videos[start : start + limit]
+
+        resultat_videos = []
+        for v in slice_v:
+            vid = int(v.get("id") or 0)
+            cid = int(v.get("createur_id") or 0)
+            total_likes = sum(1 for l in likes if int(l.get("video_id") or 0) == vid)
+            total_comms = sum(1 for c in comms if int(c.get("video_id") or 0) == vid)
+            deja_abonne = any(
+                int(f.get("createur_id") or 0) == cid and int(f.get("follower_id") or 0) == user_id
+                for f in follows
+            ) if user_id > 0 else False
+
+            resultat_videos.append({
+                "id": vid,
+                "createur_id": cid,
+                "createur": users_map.get(cid, f"Membre_{cid}"),
+                "titre": v.get("titre", ""),
+                "description": v.get("description", ""),
+                "video_url": v.get("video_url", ""),
+                "is_boosted": bool(int(v.get("is_boosted") or 0)),
+                "deja_abonne": deja_abonne,
+                "total_likes": total_likes,
+                "total_commentaires": total_comms,
+            })
+
+        return {"ok": True, "statut": "succes", "videos": resultat_videos}
+
+    if action == "toggle_video_like":
+        video_id = int(payload.get("video_id", 0))
+        user_id = int(payload.get("user_id", 0))
+        if video_id <= 0 or user_id <= 0:
+            return {"ok": False, "error": "Paramètres invalides."}
+        creer_table(db_name, "video_likes", ["video_id", "user_id", "date_like"], actor)
+        likes = lire_et_verifier_table(db_name, "video_likes")
+        existant = next(
+            (l for l in likes if int(l.get("video_id") or 0) == video_id and int(l.get("user_id") or 0) == user_id),
+            None,
+        )
+        if not existant:
+            inserer_enregistrement(
+                db_name,
+                "video_likes",
+                {"video_id": video_id, "user_id": user_id, "date_like": datetime.now(timezone.utc).isoformat()},
+                actor,
+            )
+            return {"ok": True, "liked": True}
+        return {"ok": True, "liked": True}
+
+    if action == "toggle_video_follow":
+        createur_id = int(payload.get("createur_id", 0))
+        follower_id = int(payload.get("follower_id", 0))
+        if createur_id <= 0 or follower_id <= 0:
+            return {"ok": False, "error": "Paramètres invalides."}
+        creer_table(db_name, "video_follows", ["createur_id", "follower_id", "date_follow"], actor)
+        follows = lire_et_verifier_table(db_name, "video_follows")
+        existant = next(
+            (f for f in follows if int(f.get("createur_id") or 0) == createur_id and int(f.get("follower_id") or 0) == follower_id),
+            None,
+        )
+        if not existant:
+            inserer_enregistrement(
+                db_name,
+                "video_follows",
+                {"createur_id": createur_id, "follower_id": follower_id, "date_follow": datetime.now(timezone.utc).isoformat()},
+                actor,
+            )
+        return {"ok": True}
+
+    if action == "get_video_comments":
+        video_id = int(payload.get("video_id", 0))
+        creer_table(db_name, "video_commentaires", ["video_id", "user_id", "texte", "date_creation"], actor)
+        users_map = {
+            int(u.get("id") or 0): str(u.get("nom") or "Utilisateur")
+            for u in lire_et_verifier_table(db_name, "utilisateurs")
+        }
+        comms = [
+            {
+                "id": c.get("id"),
+                "pseudo": users_map.get(int(c.get("user_id") or 0), "Utilisateur"),
+                "texte": c.get("texte", ""),
+                "date_creation": c.get("date_creation", ""),
+                "avatar": "logo.png",
+            }
+            for c in lire_et_verifier_table(db_name, "video_commentaires")
+            if int(c.get("video_id") or 0) == video_id
+        ]
+        return {"ok": True, "commentaires": comms}
+
+    if action == "add_video_comment":
+        video_id = int(payload.get("video_id", 0))
+        user_id = int(payload.get("user_id", 0))
+        texte = str(payload.get("texte", "")).strip()
+        if video_id <= 0 or user_id <= 0 or not texte:
+            return {"ok": False, "success": False, "message": "Données invalides."}
+        creer_table(db_name, "video_commentaires", ["video_id", "user_id", "texte", "date_creation"], actor)
+        inserer_enregistrement(
+            db_name,
+            "video_commentaires",
+            {
+                "video_id": video_id,
+                "user_id": user_id,
+                "texte": texte,
+                "date_creation": datetime.now(timezone.utc).isoformat(),
+            },
+            actor,
+        )
+        return {"ok": True, "success": True}
 
 
 def main() -> None:
