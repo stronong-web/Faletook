@@ -1,0 +1,14 @@
+# Données sensibles Excel (NE JAMAIS ENVOYER SUR GITHUB)
+bases_excel/
+*.xlsx
+*.xls
+*.csv
+
+# Secrets et variables d'environnement
+.env
+*.key
+*.pem
+
+# Cache Python
+__pycache__/
+*.py[cod]
